@@ -13,6 +13,7 @@ import { cssHex, placeholderPalette } from './src/placeholder/palette.ts';
 import { INSTALLED_START_URL } from './src/platform/launch.ts';
 import { NETWORK_ONLY_NAVIGATIONS } from './src/platform/swRouting.ts';
 import { placeholderIcons } from './tools/build/placeholder-icons.ts';
+import { designTokens } from './tools/build/tokens-plugin.ts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const SHELL_COLOR = cssHex(placeholderPalette.sky);
@@ -56,6 +57,7 @@ export default defineConfig({
   },
   plugins: [
     svelte(),
+    designTokens(root),
     shellColor(),
     placeholderIcons(root),
     VitePWA({
@@ -89,7 +91,7 @@ export default defineConfig({
       },
       workbox: {
         // No webmanifest here: vite-plugin-pwa adds the manifest to the precache itself.
-        globPatterns: ['**/*.{js,css,html,png,svg,webp,webm,json}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,webp,webm,json,woff2}'],
         // ARCHITECTURE §8.1: the shell, hub, and boot audio are precached; a room is cached the
         // first time Theia enters it, so the first install stays within the 3 MB budget.
         globIgnores: ROOM_PREFIXES.map((prefix) => `${prefix}**`),
