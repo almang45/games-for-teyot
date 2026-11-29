@@ -191,7 +191,10 @@ const theiaStrips = (names: readonly string[], pose?: Pose): Map<string, Raster>
   );
 };
 
-describe('packSheet', () => {
+/** Full-size 256 px frames: packing a whole family takes ~5 s on a shared CI runner. */
+const PACK_TIMEOUT_MS = 30_000;
+
+describe('packSheet', { timeout: PACK_TIMEOUT_MS }, () => {
   it('names a family’s animations in contract order, fr before br', () => {
     const family = familyOf('companion.bubu.default');
     expect(family && animationNames(family).map(([n]) => n)).toEqual([
