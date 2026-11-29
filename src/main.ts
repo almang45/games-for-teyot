@@ -1,3 +1,4 @@
+import 'virtual:design-tokens.css';
 import './styles.css';
 import type { Game } from 'phaser';
 import { registerSW } from 'virtual:pwa-register';
