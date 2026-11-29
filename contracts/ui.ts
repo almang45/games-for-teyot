@@ -14,6 +14,20 @@ type Label = string;
 /** A `ui.*` manifest key. */
 type UiAssetKey = `ui.${string}`;
 
+/**
+ * One frame of a sprite sheet, resolved by `src/` from the manifest (#65): `ui/` never sees a
+ * file path or a frame table, so a repacked sheet only changes the manifest.
+ */
+export interface SheetFrame {
+  /** The sheet image, as the asset loader serves it. */
+  readonly url: string;
+  /** Equal frames per row, and rows. */
+  readonly columns: number;
+  readonly rows: number;
+  /** Row-major, from 0. */
+  readonly index: number;
+}
+
 export interface BigButtonProps {
   readonly label: Label;
   readonly icon: UiAssetKey;
@@ -38,9 +52,17 @@ export interface HoldButtonProps {
 
 export interface SpeakerPortraitProps {
   readonly speaker: 'mama' | 'papa';
-  /** 0 closed, 1 half, 2 open: picked from the clip's live loudness. */
+  /**
+   * 0 closed, 1 half, 2 open: picked from the clip's live loudness. Goes once `frame` is
+   * required, since the frame then carries the mouth.
+   */
   readonly mouth: 0 | 1 | 2;
   readonly state: 'hidden' | 'idle' | 'talking' | 'smile' | 'encourage';
+  /**
+   * The frame to show, picked by `src/` from `parent.<speaker>.portrait`'s animations. Optional
+   * during the #65 transition (WORKFLOW §7), required once `ui/` has migrated.
+   */
+  readonly frame?: SheetFrame;
 }
 
 export interface ChoiceTileProps {
@@ -64,6 +86,13 @@ export interface SwatchProps {
 export interface SwatchPaletteProps {
   readonly selected: number;
   readonly onpick: (swatch: number) => void;
+  /** The group's accessible name (`content/strings.id.json`). Optional during #65. */
+  readonly label?: Label;
+  /**
+   * One accessible name per `tokens.color.swatches` entry, in token order, so a reordered palette
+   * keeps each name on its colour (#24). Optional during #65.
+   */
+  readonly swatches?: readonly Label[];
 }
 
 export interface ProgressDotsProps {
@@ -76,6 +105,10 @@ export interface KeypadProps {
   readonly prompt: readonly [number, number, number];
   readonly entered: readonly number[];
   readonly state: 'idle' | 'wrong' | 'accepted';
+  /** The sentence shown to the parent, e.g. "Ketuk 7, 2, 9" (`content/strings.id.json`). Optional during #65. */
+  readonly promptText?: string;
+  /** Accessible name of the close button. Optional during #65. */
+  readonly closeLabel?: Label;
   readonly ondigit: (digit: number) => void;
   readonly oncancel: () => void;
 }
@@ -87,6 +120,9 @@ export interface StepperProps {
   readonly max: number;
   readonly step: number;
   readonly unit?: string;
+  /** Accessible names of the − and + buttons (`content/strings.id.json`). Optional during #65. */
+  readonly decrementLabel?: Label;
+  readonly incrementLabel?: Label;
   readonly onchange: (value: number) => void;
 }
 

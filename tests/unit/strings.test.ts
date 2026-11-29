@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import raw from '../../content/strings.id.json';
-import { strings } from '../../src/content/strings';
+import { fill, placeholders, strings } from '../../src/content/strings';
 
 const Text = z.string().trim().min(1);
 const Steps = z.array(Text).min(1);
@@ -22,6 +22,11 @@ const StringsSchema = z.strictObject({
     continueInBrowser: Text,
     browserWarning: Text,
   }),
+  parent: z.strictObject({
+    gate: z.strictObject({ prompt: Text, close: Text }),
+    stepper: z.strictObject({ decrement: Text, increment: Text }),
+  }),
+  color: z.strictObject({ palette: Text }),
 });
 
 describe('content/strings.id.json', () => {
@@ -36,5 +41,25 @@ describe('content/strings.id.json', () => {
     expect(StringsSchema.safeParse(broken).success).toBe(false);
     expect(StringsSchema.safeParse({}).success).toBe(false);
     expect(StringsSchema.safeParse({ ...raw, extra: 'x' }).success).toBe(false);
+  });
+
+  it('parent copy has exactly the placeholders the code fills (#65)', () => {
+    expect(placeholders(strings.parent.gate.prompt)).toEqual(['a', 'b', 'c']);
+    expect(placeholders(strings.parent.stepper.decrement)).toEqual(['label']);
+    expect(placeholders(strings.parent.stepper.increment)).toEqual(['label']);
+    expect(placeholders(strings.parent.gate.close)).toEqual([]);
+    expect(placeholders(strings.color.palette)).toEqual([]);
+  });
+});
+
+describe('fill', () => {
+  it('replaces every placeholder, numbers included', () => {
+    expect(fill(strings.parent.gate.prompt, { a: 7, b: 2, c: 9 })).toBe('Ketuk 7, 2, 9');
+    expect(fill('{label} {label}', { label: 'x' })).toBe('x x');
+    expect(fill('Tutup', {})).toBe('Tutup');
+  });
+
+  it('throws rather than show a raw placeholder', () => {
+    expect(() => fill('Ketuk {a}, {b}', { a: 1 })).toThrow('no value for {b}');
   });
 });
