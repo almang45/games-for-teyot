@@ -123,8 +123,9 @@ async function startStorage(log: Logger): Promise<OpenedStorage> {
 
 async function startGame(root: HTMLElement, log: Logger, spike: Spike | undefined): Promise<void> {
   // Phaser is loaded lazily so SCR-INSTALL stays light, and the spike only when asked for.
-  const [{ createGame }, scenes, { progress }] = await Promise.all([
+  const [{ createGame }, { createVoice }, scenes, { progress }] = await Promise.all([
     import('./game/createGame'),
+    import('./game/voice'),
     spike === 'tracing'
       ? import('./scenes/TracingSpikeScene').then((m) => [m.TracingSpikeScene])
       : undefined,
@@ -133,7 +134,17 @@ async function startGame(root: HTMLElement, log: Logger, spike: Spike | undefine
   // fail() may have run while the chunk loaded; a game built now would run hidden under its screen.
   if (failed) return;
   const audio = new AudioContext({ latencyHint: 'interactive' });
-  const started = createGame(root, { logger: log, audio, progress }, scenes);
+  const voice = createVoice(audio, log);
+  // Mama narrates until the stored setting is read; the first clip only plays after the Mulai tap.
+  progress
+    .settings()
+    .then((settings) => {
+      voice.narrator = settings.narrator;
+    })
+    .catch((err: unknown) => {
+      log.error('voice.settings_failed', err);
+    });
+  const started = createGame(root, { logger: log, audio, progress, voice }, scenes);
   started.events.once('destroy', () => {
     log.info('game.destroyed');
     audio.close().catch((err: unknown) => {
