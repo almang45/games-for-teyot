@@ -4,12 +4,19 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
+import { motion as motionSchema, type Motion } from '../../contracts/motion';
 import { tokens as tokensSchema, type Tokens } from '../../contracts/tokens';
-import { fontFamilyName, tokensCss, tokenVariables } from '../../src/design/tokensCss';
+import {
+  fontFamilyName,
+  motionVariables,
+  tokensCss,
+  tokenVariables,
+} from '../../src/design/tokensCss';
 import {
   buildTokensCss,
   designTokens,
   MANIFEST_FILE,
+  MOTION_FILE,
   TOKENS_CSS_ID,
   TOKENS_FILE,
 } from '../../tools/build/tokens-plugin';
@@ -19,6 +26,9 @@ const delivered: Tokens = tokensSchema.parse(
   JSON.parse(readFileSync(join(repo, TOKENS_FILE), 'utf8')),
 );
 const vars = new Map(tokenVariables(delivered));
+const motion: Motion = motionSchema.parse(
+  JSON.parse(readFileSync(join(repo, MOTION_FILE), 'utf8')),
+);
 
 describe('tokenVariables', () => {
   it('names every token --<category>-<group>-<name>, as ui/ uses them', () => {
@@ -69,7 +79,7 @@ describe('tokenVariables', () => {
 
 describe('tokensCss', () => {
   it('declares each bundled font once, covering every weight, then the variables on :root', () => {
-    const css = tokensCss(delivered, (key) => `/fonts/${key}.woff2`);
+    const css = tokensCss(delivered, motion, (key) => `/fonts/${key}.woff2`);
     const faces = [...css.matchAll(/@font-face \{[^}]*\}/g)].map((m) => m[0]);
     expect(faces).toHaveLength(new Set(Object.values(delivered.font.family)).size);
     expect(faces[0]).toContain(`src: url('/fonts/${delivered.font.family.body}.woff2')`);
@@ -85,11 +95,34 @@ describe('tokensCss', () => {
       ...delivered,
       font: { ...delivered.font, family: { body, display: body } },
     };
-    expect(tokensCss(tokens, () => '/f.woff2').match(/@font-face/g)).toHaveLength(1);
+    expect(tokensCss(tokens, motion, () => '/f.woff2').match(/@font-face/g)).toHaveLength(1);
   });
 
   it('strips the font. prefix for the CSS family name', () => {
     expect(fontFamilyName('font.andika-bold')).toBe('andika-bold');
+  });
+});
+
+describe('motionVariables', () => {
+  it('gives each moment its duration, dots as dashes, as ui/ uses them', () => {
+    const m = new Map(motionVariables(motion));
+    expect(m.get('motion-boot-breathe')).toBe(`${motion.moments['boot.breathe']?.duration}ms`);
+    expect(m.get('motion-hud-speaker-pulse')).toBe(
+      `${motion.moments['hud.speaker-pulse']?.duration}ms`,
+    );
+    expect(m.size).toBe(Object.keys(motion.moments).length);
+  });
+
+  it('refuses two moments that become the same variable', () => {
+    const entry = { kind: 'ambient', duration: 100, easing: 'Linear' } as const;
+    const clash: Motion = { ...motion, moments: { 'a.b-c': entry, 'a-b.c': entry } };
+    expect(() => motionVariables(clash)).toThrow('two motion moments both become --motion-a-b-c');
+  });
+
+  it('puts the motion variables on :root with the tokens', () => {
+    expect(tokensCss(delivered, motion, () => '/f.woff2')).toMatch(
+      /\n {2}--motion-boot-breathe: \d+ms;\n/,
+    );
   });
 });
 
@@ -112,6 +145,7 @@ describe('buildTokensCss', () => {
     mkdirSync(join(scratch, 'design'));
     mkdirSync(join(scratch, 'assets'));
     writeFileSync(join(scratch, TOKENS_FILE), readFileSync(join(repo, TOKENS_FILE)));
+    writeFileSync(join(scratch, MOTION_FILE), readFileSync(join(repo, MOTION_FILE)));
     writeFileSync(join(scratch, MANIFEST_FILE), JSON.stringify({ version: 1, assets }));
     return scratch;
   }
@@ -149,6 +183,10 @@ describe('designTokens plugin', () => {
     expect(hook(plugin.load).call(ctx, 'other.css')).toBeUndefined();
     const css = hook(plugin.load).call(ctx, resolved) as string;
     expect(css).toContain(`url('/../assets/fonts/`);
-    expect(watched).toEqual([join(repo, TOKENS_FILE), join(repo, MANIFEST_FILE)]);
+    expect(watched).toEqual([
+      join(repo, TOKENS_FILE),
+      join(repo, MOTION_FILE),
+      join(repo, MANIFEST_FILE),
+    ]);
   });
 });
