@@ -21,17 +21,39 @@ describe('Stepper', () => {
     expect(onchange).toHaveBeenCalledWith(5);
   });
 
-  it('disables decrement button at min', () => {
+  it('disables decrement button at min', async () => {
+    const onchange = vi.fn();
     render(Stepper, {
       label: 'Durasi sesi',
       value: 5,
       min: 5,
       max: 20,
       step: 5,
-      onchange: vi.fn(),
+      onchange,
     });
-    expect(
-      screen.getByRole('button', { name: 'Kurangi Durasi sesi' }).hasAttribute('disabled'),
-    ).toBe(true);
+    const dec = screen.getByRole('button', { name: 'Kurangi Durasi sesi' });
+    const inc = screen.getByRole('button', { name: 'Tambah Durasi sesi' });
+    expect(dec.hasAttribute('disabled')).toBe(true);
+    expect(inc.hasAttribute('disabled')).toBe(false);
+    await fireEvent.click(dec);
+    expect(onchange).not.toHaveBeenCalled();
+  });
+
+  it('disables increment button at max', async () => {
+    const onchange = vi.fn();
+    render(Stepper, {
+      label: 'Durasi sesi',
+      value: 20,
+      min: 5,
+      max: 20,
+      step: 5,
+      onchange,
+    });
+    const dec = screen.getByRole('button', { name: 'Kurangi Durasi sesi' });
+    const inc = screen.getByRole('button', { name: 'Tambah Durasi sesi' });
+    expect(dec.hasAttribute('disabled')).toBe(false);
+    expect(inc.hasAttribute('disabled')).toBe(true);
+    await fireEvent.click(inc);
+    expect(onchange).not.toHaveBeenCalled();
   });
 });

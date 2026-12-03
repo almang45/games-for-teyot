@@ -10,6 +10,7 @@
     const file = input.files?.[0];
     if (file) {
       onfile(file);
+      input.value = '';
     }
   }
 </script>
