@@ -3,7 +3,10 @@ import type { Tokens } from '../../contracts/tokens.ts';
 /** The URL a `font.*` manifest key's woff2 is served from. */
 export type FontUrl = (key: string) => string;
 
-/** Bundled fonts only (no remote fonts): the stack covers the moment before the woff2 is ready. */
+/**
+ * Bundled fonts only (no remote fonts). With `font-display: swap` the stack shows while the woff2
+ * loads, so a cold first visit never draws blank labels.
+ */
 const FALLBACK_STACK = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
 /** The CSS family name of a bundled font: its manifest key without the `font.` prefix. */
@@ -65,7 +68,7 @@ export function tokensCss(tokens: Tokens, fontUrl: FontUrl): string {
   const faces = keys.map(
     (key) =>
       `@font-face {\n  font-family: '${fontFamilyName(key)}';\n  src: url('${fontUrl(key)}') format('woff2');\n` +
-      `  font-weight: 100 900;\n  font-style: normal;\n  font-display: block;\n}\n`,
+      `  font-weight: 100 900;\n  font-style: normal;\n  font-display: swap;\n}\n`,
   );
   const vars = tokenVariables(tokens).map(([name, value]) => `  --${name}: ${value};\n`);
   return `${faces.join('\n')}\n:root {\n${vars.join('')}}\n`;

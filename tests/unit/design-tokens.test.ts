@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ZodError } from 'zod';
 import { tokens as tokensSchema, type Tokens } from '../../contracts/tokens';
 import { fontFamilyName, tokensCss, tokenVariables } from '../../src/design/tokensCss';
 import {
@@ -73,6 +74,7 @@ describe('tokensCss', () => {
     expect(faces).toHaveLength(new Set(Object.values(delivered.font.family)).size);
     expect(faces[0]).toContain(`src: url('/fonts/${delivered.font.family.body}.woff2')`);
     expect(faces[0]).toContain('font-weight: 100 900;');
+    expect(faces[0]).toContain('font-display: swap;');
     expect(css).toMatch(/:root \{\n {2}--color-palette-/);
     expect(css).toContain('  --space-touch-primary: 96px;\n');
   });
@@ -122,7 +124,8 @@ describe('buildTokensCss', () => {
   it('fails loudly on tokens that break the contract', () => {
     const dir = repoWith([]);
     writeFileSync(join(dir, TOKENS_FILE), JSON.stringify({ version: 1 }));
-    expect(() => buildTokensCss(dir, dir)).toThrow();
+    // ZodError, not the TypeError tokensCss would throw on unchecked input.
+    expect(() => buildTokensCss(dir, dir)).toThrow(ZodError);
   });
 });
 

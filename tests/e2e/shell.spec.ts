@@ -50,6 +50,20 @@ test.describe('US-OFF-01: install and offline play', () => {
     await expectScene(page, 'Boot');
     expect(Date.now() - started).toBeLessThan(3_000);
 
+    // The bundled faces come from the precache too, or offline text drops to the system font.
+    const faces = await page.evaluate(() =>
+      Promise.all(
+        [...document.fonts].map((f) =>
+          f.load().then(
+            () => `${f.family}: ${f.status}`,
+            () => `${f.family}: error`,
+          ),
+        ),
+      ),
+    );
+    expect(faces.length).toBeGreaterThan(0);
+    expect(faces.filter((f) => !f.endsWith(': loaded'))).toEqual([]);
+
     // "The placeholder house is playable" offline: start, reach the house, walk to a room.
     await pressStart(page, hasTouch);
     await expectScene(page, 'House');
