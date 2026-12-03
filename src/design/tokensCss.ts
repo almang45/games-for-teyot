@@ -1,3 +1,4 @@
+import type { Motion } from '../../contracts/motion.ts';
 import type { Tokens } from '../../contracts/tokens.ts';
 
 /** The URL a `font.*` manifest key's woff2 is served from. */
@@ -59,17 +60,34 @@ export function tokenVariables(tokens: Tokens): [string, string][] {
 }
 
 /**
- * `design/tokens.json` as a stylesheet: an `@font-face` per bundled font, then the variables on
+ * Each `design/motion.json` moment's duration as `--motion-<moment>`, dots as dashes:
+ * `boot.breathe` is `--motion-boot-breathe`. Easings are Phaser names, so CSS keeps its own.
+ */
+export function motionVariables(motion: Motion): [string, string][] {
+  const vars = Object.entries(motion.moments).map(([moment, m]): [string, string] => [
+    `motion-${moment.replaceAll('.', '-')}`,
+    `${m.duration}ms`,
+  ]);
+  const names = vars.map(([name]) => name);
+  const twice = names.find((name, i) => names.indexOf(name) !== i);
+  if (twice !== undefined) throw new Error(`two motion moments both become --${twice}`);
+  return vars;
+}
+
+/**
+ * `design/tokens.json` and `design/motion.json` as a stylesheet: an `@font-face` per bundled font, then the variables on
  * `:root`. Each face covers every weight, so the bold face is never synthesised bolder; use
  * `--font-family-display` for bold text.
  */
-export function tokensCss(tokens: Tokens, fontUrl: FontUrl): string {
+export function tokensCss(tokens: Tokens, motion: Motion, fontUrl: FontUrl): string {
   const keys = [...new Set(Object.values(tokens.font.family))];
   const faces = keys.map(
     (key) =>
       `@font-face {\n  font-family: '${fontFamilyName(key)}';\n  src: url('${fontUrl(key)}') format('woff2');\n` +
       `  font-weight: 100 900;\n  font-style: normal;\n  font-display: swap;\n}\n`,
   );
-  const vars = tokenVariables(tokens).map(([name, value]) => `  --${name}: ${value};\n`);
+  const vars = [...tokenVariables(tokens), ...motionVariables(motion)].map(
+    ([name, value]) => `  --${name}: ${value};\n`,
+  );
   return `${faces.join('\n')}\n:root {\n${vars.join('')}}\n`;
 }
