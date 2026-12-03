@@ -50,6 +50,19 @@ describe('content/strings.id.json', () => {
     expect(placeholders(strings.parent.gate.close)).toEqual([]);
     expect(placeholders(strings.color.palette)).toEqual([]);
   });
+
+  it('has no brace outside a {name} placeholder, so no malformed one reaches the screen', () => {
+    const leaves = (node: unknown, path: string): [string, string][] =>
+      typeof node === 'string'
+        ? [[path, node]]
+        : Object.entries(node as Record<string, unknown>).flatMap(([k, v]) =>
+            leaves(v, path ? `${path}.${k}` : k),
+          );
+    const stray = leaves(strings, '').filter(([, text]) =>
+      /[{}]/.test(text.replaceAll(/\{[a-z]+\}/g, '')),
+    );
+    expect(stray).toEqual([]);
+  });
 });
 
 describe('fill', () => {
