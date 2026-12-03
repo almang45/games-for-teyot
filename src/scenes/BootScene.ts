@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { strings } from '../content/strings';
-import { playPlaceholderChime, unlockAudio } from '../engine/audio/unlock';
+import { unlockAudio } from '../engine/audio/unlock';
 import { markActiveScene, servicesOf } from '../game/services';
 import { placeholderFont, placeholderPalette as pal } from '../placeholder/palette';
 import { HouseScene } from './HouseScene';
@@ -16,7 +16,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
-    const { logger, audio } = servicesOf(this);
+    const { logger, audio, voice } = servicesOf(this);
     const log = logger.forScene(BootScene.KEY);
     this.cameras.main.setBackgroundColor(pal.sky);
 
@@ -76,16 +76,17 @@ export class BootScene extends Phaser.Scene {
       pulse.stop();
       const tapAt = performance.now();
       unlockAudio(audio)
-        .then(() => {
+        .then(({ attempts }) => {
           log.info('boot.audio_unlocked', {
             latencyMs: Math.round(performance.now() - tapAt),
             audioState: audio.state,
+            attempts,
           });
-          // Its own catch, so a chime bug is never reported as a failed unlock.
+          // Its own catch, so a voice bug is never reported as a failed unlock.
           try {
-            playPlaceholderChime(audio);
+            voice.say({ key: 'greet.welcome', kind: 'instruction' });
           } catch (err) {
-            log.error('boot.chime_failed', err);
+            log.error('boot.greeting_failed', err);
           }
         })
         .catch((err: unknown) => {

@@ -1,4 +1,5 @@
 import type * as Phaser from 'phaser';
+import type { VoiceQueue } from '../engine/audio/voice';
 import type { Logger } from '../log';
 import type { ProgressStore } from '../storage';
 
@@ -7,6 +8,8 @@ export interface GameServices {
   readonly logger: Logger;
   readonly audio: AudioContext;
   readonly progress: ProgressStore;
+  /** The one voice channel: every spoken clip goes through it (US-VOICE-03). */
+  readonly voice: VoiceQueue;
 }
 
 const SERVICES_KEY = 'rct.services';
@@ -29,7 +32,8 @@ function isGameServices(value: unknown): value is GameServices {
     value !== null &&
     'logger' in value &&
     'audio' in value &&
-    'progress' in value
+    'progress' in value &&
+    'voice' in value
   );
 }
 
