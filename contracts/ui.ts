@@ -70,7 +70,16 @@ export interface ChoiceTileProps {
   /** A digit or word the game renders, never baked into art. */
   readonly content:
     | { readonly kind: 'text'; readonly text: string }
-    | { readonly kind: 'asset'; readonly key: string };
+    | {
+        readonly kind: 'asset';
+        /** The manifest key, kept for tests and logs; `ui/` never resolves it. */
+        readonly key: string;
+        /**
+         * The art to show, resolved by `src/` from the key. Optional during the #65 transition
+         * (WORKFLOW §7), required once `ui/` has migrated.
+         */
+        readonly frame?: SheetFrame;
+      };
   readonly state: InteractiveState;
   readonly onpick: () => void;
 }
