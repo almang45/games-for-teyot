@@ -18,11 +18,26 @@
   const isHolding = $derived(clamped > 0 && clamped < 1);
   const isComplete = $derived(clamped >= 1);
 
-  function handlePointerDown(): void {
+  let activePointerId: number | undefined = undefined;
+  let activeKey: string | undefined = undefined;
+
+  function handlePointerDown(event: PointerEvent): void {
+    if (activePointerId !== undefined || activeKey !== undefined) {
+      return;
+    }
+    activePointerId = event.pointerId;
+    const target = event.currentTarget as HTMLButtonElement | null;
+    if (target && typeof target.setPointerCapture === 'function') {
+      target.setPointerCapture(event.pointerId);
+    }
     onholdstart();
   }
 
-  function handlePointerEnd(): void {
+  function handlePointerUp(event: PointerEvent): void {
+    if (activePointerId === undefined || event.pointerId !== activePointerId) {
+      return;
+    }
+    activePointerId = undefined;
     if (isComplete) {
       oncomplete();
     } else {
@@ -30,19 +45,42 @@
     }
   }
 
+  function handlePointerCancel(event: PointerEvent): void {
+    if (activePointerId === undefined || event.pointerId !== activePointerId) {
+      return;
+    }
+    activePointerId = undefined;
+    onholdcancel();
+  }
+
   function handleKeyDown(event: KeyboardEvent): void {
-    if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) {
+    if (
+      (event.key === 'Enter' || event.key === ' ') &&
+      !event.repeat &&
+      activeKey === undefined &&
+      activePointerId === undefined
+    ) {
+      activeKey = event.key;
       onholdstart();
     }
   }
 
   function handleKeyUp(event: KeyboardEvent): void {
-    if (event.key === 'Enter' || event.key === ' ') {
-      if (isComplete) {
-        oncomplete();
-      } else {
-        onholdcancel();
-      }
+    if (activeKey === undefined || event.key !== activeKey) {
+      return;
+    }
+    activeKey = undefined;
+    if (isComplete) {
+      oncomplete();
+    } else {
+      onholdcancel();
+    }
+  }
+
+  function handleBlur(): void {
+    if (activeKey !== undefined) {
+      activeKey = undefined;
+      onholdcancel();
     }
   }
 </script>
@@ -59,11 +97,12 @@
   data-progress={clamped}
   data-quiet={quiet}
   onpointerdown={handlePointerDown}
-  onpointerup={handlePointerEnd}
-  onpointercancel={onholdcancel}
-  onpointerleave={onholdcancel}
+  onpointerup={handlePointerUp}
+  onpointercancel={handlePointerCancel}
+  onpointerleave={handlePointerCancel}
   onkeydown={handleKeyDown}
   onkeyup={handleKeyUp}
+  onblur={handleBlur}
 >
   <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
     <circle class="ring-track" cx="50" cy="50" r="44" />

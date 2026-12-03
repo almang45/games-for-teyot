@@ -45,13 +45,20 @@
   <section class="card">
     <h2>BigButton (boot &amp; primary, all 5 InteractiveStates)</h2>
     <div class="row">
-      <BigButton
-        label="Mulai"
-        icon="ui.play"
-        size="boot"
-        state="idle"
-        onpress={() => log('BigButton boot pressed')}
-      />
+      {#each ['idle', 'hint', 'locked'] as const as bootState (bootState)}
+        <div class="item">
+          <BigButton
+            label={`Mulai (${bootState})`}
+            icon="ui.play"
+            size="boot"
+            state={bootState}
+            onpress={() => log(`BigButton boot (${bootState}) pressed`)}
+          />
+          <span class="caption">boot: {bootState}</span>
+        </div>
+      {/each}
+    </div>
+    <div class="row">
       {#each STATES as st (st)}
         <div class="item">
           <BigButton
@@ -61,7 +68,7 @@
             state={st}
             onpress={() => log(`BigButton (${st}) pressed`)}
           />
-          <span class="caption">{st}</span>
+          <span class="caption">primary: {st}</span>
         </div>
       {/each}
     </div>
@@ -146,9 +153,22 @@
             label={`Pilihan ${idx + 1}`}
             content={{ kind: 'text', text: String(idx + 1) }}
             state={st}
-            onpick={() => log(`ChoiceTile ${idx + 1} (${st}) picked`)}
+            onpick={() => log(`ChoiceTile text ${idx + 1} (${st}) picked`)}
           />
-          <span class="caption">{st}</span>
+          <span class="caption">text: {st}</span>
+        </div>
+      {/each}
+    </div>
+    <div class="row">
+      {#each STATES as st, idx (st)}
+        <div class="item">
+          <ChoiceTile
+            label={`Gambar ${idx + 1}`}
+            content={{ kind: 'asset', key: `counting.dots.${idx + 1}` }}
+            state={st}
+            onpick={() => log(`ChoiceTile asset ${idx + 1} (${st}) picked`)}
+          />
+          <span class="caption">asset: {st}</span>
         </div>
       {/each}
     </div>
@@ -364,5 +384,13 @@
   .caption {
     font-size: 13px;
     color: var(--color-palette-slate-calm);
+  }
+
+  .gallery :global(.tile-asset[data-asset-key]) {
+    background-image: radial-gradient(
+      circle,
+      var(--color-semantic-interactive) 36%,
+      transparent 40%
+    );
   }
 </style>
