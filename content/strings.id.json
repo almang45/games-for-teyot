@@ -35,5 +35,18 @@
     },
     "continueInBrowser": "Lanjut di browser",
     "browserWarning": "Di tab browser biasa, progres Theia bisa terhapus otomatis (di Safari setelah 7 hari tidak dibuka). Pakai aplikasi yang terpasang supaya aman."
+  },
+  "parent": {
+    "gate": {
+      "prompt": "Ketuk {a}, {b}, {c}",
+      "close": "Tutup"
+    },
+    "stepper": {
+      "decrement": "Kurangi {label}",
+      "increment": "Tambah {label}"
+    }
+  },
+  "color": {
+    "palette": "Warna"
   }
 }
