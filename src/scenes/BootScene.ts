@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { strings } from '../content/strings';
+import { keepAudioRunning } from '../engine/audio/resume';
 import { unlockAudio } from '../engine/audio/unlock';
 import { markActiveScene, servicesOf } from '../game/services';
 import { placeholderFont, placeholderPalette as pal } from '../placeholder/palette';
@@ -94,6 +95,8 @@ export class BootScene extends Phaser.Scene {
           log.error('boot.audio_unlock_failed', err);
         })
         .finally(() => {
+          // Also after a failed unlock, so a later tap can still bring the sound back.
+          keepAudioRunning(audio, document, log);
           this.scene.start(HouseScene.KEY);
         });
     });
