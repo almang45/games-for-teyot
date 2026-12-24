@@ -7,6 +7,7 @@ import {
   type HouseRoom,
 } from '../../contracts/houseLayout.ts';
 import { STOREYS, type RoomId, type Storey } from '../../contracts/rooms.ts';
+import type { VoiceQueue } from '../engine/audio/voice';
 import { isPhone, tapSize } from '../engine/camera/device';
 import { boundsOf } from '../engine/camera/focus';
 import { fitView, HouseCamera, type Ease } from '../engine/camera/houseCamera';
@@ -56,6 +57,7 @@ export class HouseScene extends Phaser.Scene {
   static readonly KEY = 'House';
 
   private log!: Logger;
+  private voice!: VoiceQueue;
   private layout!: HouseLayout;
   private graph!: NavGraph;
   private walker!: NavWalker;
@@ -97,7 +99,9 @@ export class HouseScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.log = servicesOf(this).logger.forScene(HouseScene.KEY);
+    const services = servicesOf(this);
+    this.log = services.logger.forScene(HouseScene.KEY);
+    this.voice = services.voice;
     // Phaser reuses the scene instance on restart, so per-run state starts over here.
     this.floors = new Map();
     this.hovered = undefined;
@@ -237,6 +241,12 @@ export class HouseScene extends Phaser.Scene {
     this.placeActors();
     if (arrival) {
       this.log.info('house.arrived', { room: arrival.room, theia: roundPoint(arrival.pos) });
+      // The room greets her as the camera zooms in (ARCHITECTURE §6).
+      this.voice.say({
+        key: `room.${arrival.room}.enter`,
+        kind: 'instruction',
+        room: arrival.room,
+      });
       // The room's activity starts once the zoom has settled (house.room_focused).
       this.camera.focusOn(this.roomById(arrival.room), ROOM_ZOOM.duration, this.zoomEase);
     }

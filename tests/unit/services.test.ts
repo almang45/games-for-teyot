@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type * as Phaser from 'phaser';
 import { describe, expect, it } from 'vitest';
+import type { VoiceQueue } from '../../src/engine/audio/voice';
 import { markActiveScene, provideServices, servicesOf } from '../../src/game/services';
 import { createAppLog } from '../../src/log';
 import { MemoryProgressStore } from '../../src/storage';
@@ -17,6 +18,7 @@ describe('game services', () => {
       logger: createAppLog('s', false).logger,
       audio: {} as AudioContext,
       progress: new MemoryProgressStore(),
+      voice: {} as VoiceQueue,
     };
     provideServices({ registry } as unknown as Phaser.Game, services);
     const scene = { registry, scene: { key: 'Boot' } } as unknown as Phaser.Scene;
