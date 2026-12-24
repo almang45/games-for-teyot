@@ -1,4 +1,4 @@
-/* Shell styles only. Screen visuals come from design/tokens.json once delivered.
+/* Shell styles only. Screen visuals use design/tokens.json, loaded as virtual:design-tokens.css.
    Every color here is a placeholderPalette value (tests/unit/shell-colors.test.ts). */
 html,
 body {
