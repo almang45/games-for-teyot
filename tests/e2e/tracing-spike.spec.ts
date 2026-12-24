@@ -1,8 +1,14 @@
-import { readFileSync } from 'node:fs';
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { loadGlyph, type GlyphSource } from '../../src/engine/tracing/glyph';
-import { pointAt, type Point } from '../../src/engine/tracing/path';
+import { expect, test, type Page } from '@playwright/test';
+import type { Point } from '../../src/engine/tracing/path';
 import { collectLog, expectScene, type LoggedEvent } from './helpers';
+import {
+  pointsOf,
+  touch,
+  toViewport,
+  traceWithFinger,
+  traceWithMouse,
+  type Touch,
+} from './tracing';
 
 const SPIKE_URL = '/?browser=1&spike=tracing';
 const ITEMS = {
@@ -11,8 +17,6 @@ const ITEMS = {
   one: { label: 'Digit 1', file: 'digit.1' },
 } as const;
 type ItemId = keyof typeof ITEMS;
-/** Sample spacing along a stroke, in glyph heights: inside the 0.25 H look-ahead window. */
-const STEP = 0.1;
 /**
  * Headless Chromium renders WebGL in software, and each input event waits for a frame, so a traced
  * stroke costs seconds there. The spike targets the tablet: touch runs on tablet-chromium and the
@@ -20,33 +24,8 @@ const STEP = 0.1;
  */
 const SPIKE_PROJECTS = new Set(['tablet-chromium', 'laptop-webkit']);
 
-interface StrokeStart {
-  readonly box: { readonly x: number; readonly y: number; readonly size: number };
-  readonly frame: { readonly width: number; readonly height: number };
-}
-
-/** Points along the item's first stroke, in glyph units, shifted sideways by `offsetX`. */
-function strokePoints(item: ItemId, offsetX = 0): Point[] {
-  const raw = readFileSync(`src/content/glyphs/${ITEMS[item].file}.json`, 'utf8');
-  const stroke = loadGlyph(JSON.parse(raw) as GlyphSource).strokes[0];
-  if (!stroke) throw new Error(`${item} has no stroke`);
-  const points: Point[] = [];
-  for (let s = 0; s < stroke.length; s += STEP) points.push(pointAt(stroke, s));
-  points.push(pointAt(stroke, stroke.length));
-  return points.map((p) => ({ x: p.x + offsetX, y: p.y }));
-}
-
-/** Glyph units → viewport CSS px, from the geometry the scene logs at each stroke start. */
-async function toViewport(page: Page, start: LoggedEvent, points: Point[]): Promise<Point[]> {
-  const canvas = await page.locator('canvas').boundingBox();
-  if (!canvas) throw new Error('Game canvas has no layout box');
-  const { box, frame } = start.data as unknown as StrokeStart;
-  const k = canvas.width / frame.width;
-  return points.map((p) => ({
-    x: canvas.x + (box.x + p.x * box.size) * k,
-    y: canvas.y + (box.y + p.y * box.size) * k,
-  }));
-}
+const strokePoints = (item: ItemId, offsetX = 0): Point[] =>
+  pointsOf(ITEMS[item].file, 0).map((p) => ({ x: p.x + offsetX, y: p.y }));
 
 /** Opens an item from the debug panel, folds the panel away, and returns its stroke start. */
 async function openItem(page: Page, log: LoggedEvent[], item: ItemId): Promise<LoggedEvent> {
@@ -60,55 +39,6 @@ async function openItem(page: Page, log: LoggedEvent[], item: ItemId): Promise<L
   const found = start();
   if (!found) throw new Error(`${item} never started`);
   return found;
-}
-
-async function traceWithMouse(page: Page, points: Point[]): Promise<void> {
-  const [first, ...rest] = points;
-  if (!first) return;
-  await page.mouse.move(first.x, first.y);
-  await page.mouse.down();
-  for (const p of rest) await page.mouse.move(p.x, p.y);
-  await page.mouse.up();
-}
-
-interface Touch {
-  readonly id: number;
-  readonly x: number;
-  readonly y: number;
-  /** Half the contact width, in CSS px. */
-  readonly radius?: number;
-}
-
-/** Chromium's touch input: `touches` is every finger on the screen for this event. */
-async function touch(
-  cdp: CDPSession,
-  type: 'touchStart' | 'touchMove' | 'touchEnd',
-  touches: Touch[],
-) {
-  await cdp.send('Input.dispatchTouchEvent', {
-    type,
-    touchPoints: touches.map((t) => ({
-      id: t.id,
-      x: t.x,
-      y: t.y,
-      radiusX: t.radius ?? 8,
-      radiusY: t.radius ?? 8,
-    })),
-  });
-}
-
-/** Traces with finger `id` while `resting` fingers stay down, then lifts it. */
-async function traceWithFinger(
-  cdp: CDPSession,
-  points: Point[],
-  id: number,
-  resting: Touch[] = [],
-): Promise<void> {
-  const [first, ...rest] = points;
-  if (!first) return;
-  await touch(cdp, 'touchStart', [...resting, { id, ...first }]);
-  for (const p of rest) await touch(cdp, 'touchMove', [...resting, { id, ...p }]);
-  await touch(cdp, 'touchEnd', resting);
 }
 
 const events = (log: LoggedEvent[], name: string, from = 0): LoggedEvent[] =>

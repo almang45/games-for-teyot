@@ -1,13 +1,22 @@
 import * as Phaser from 'phaser';
 import { FollowStroke } from '../engine/tracing/follow';
 import { LatencyMeter } from '../engine/tracing/latency';
-import { pointAt, segmentAt, type Point, type Polyline } from '../engine/tracing/path';
+import type { Point } from '../engine/tracing/path';
 import { PointerGate, type IgnoreReason } from '../engine/tracing/pointerGate';
 import { markActiveScene, servicesOf } from '../game/services';
 import { serializeError, type Logger } from '../log';
 import { mixColor, placeholderPalette as pal } from '../placeholder/palette';
 import { SPIKE_DEFAULTS, SPIKE_ITEMS, type SpikeItem, type SpikeSettings } from '../spike/tracing';
 import { createTracingPanel, type PanelReadout, type TracingPanel } from '../spike/tracingPanel';
+import {
+  drawStroke,
+  partOf,
+  place,
+  sparkle,
+  strokeShape,
+  type GlyphBox,
+  type StrokeShape,
+} from './trace/strokes';
 
 /** Glyph box height as a share of the screen height: the tracing area takes the full height. */
 const BOX_SHARE = 0.72;
@@ -16,28 +25,12 @@ const BALL_RADIUS = 0.06;
 const TRAIL_POINTS = 48;
 const ITEM_REPEAT_MS = 1500;
 const READOUT_MS = 250;
-/** Corners sharper than this get a round cap, since Graphics lines have mitre-less joins. */
-const CORNER_COS = Math.cos((20 * Math.PI) / 180);
 /** Pre-blended over the sky: Graphics alpha is per shape, so overlapping caps would blend twice. */
 const CORRIDOR_COLOR = mixColor(pal.highlight, pal.sky, 0.6);
 const UPCOMING_COLOR = mixColor(pal.floor, pal.sky, 0.4);
 /** Viewports where the open panel would cover the glyph. */
 const SMALL_SCREEN = '(max-width: 1023px), (max-height: 600px)';
 const INPUT_ENDS = ['pointerup', 'pointercancel', 'lostpointercapture'] as const;
-
-interface Box {
-  readonly x: number;
-  readonly y: number;
-  readonly size: number;
-}
-
-/** A stroke in screen space, rebuilt only on layout or a new item. */
-interface StrokeShape {
-  readonly line: Polyline;
-  readonly vecs: readonly Phaser.Math.Vector2[];
-  /** Indices into `vecs` that get a round cap: both ends and the sharp corners. */
-  readonly caps: readonly number[];
-}
 
 /** An input event whose ink isn't on screen yet, and the meters its latency goes to. */
 interface PendingSample {
@@ -79,7 +72,7 @@ export class TracingSpikeScene extends Phaser.Scene {
   private ignored = noIgnores();
   private contact: PanelReadout['contact'];
   private trail: Point[] = [];
-  private box: Box = { x: 0, y: 0, size: 1 };
+  private box: GlyphBox = { x: 0, y: 0, size: 1 };
   private shapes: StrokeShape[] = [];
   /**
    * The guide (corridor, guides and finished strokes) changes only with the stroke, layout or
@@ -318,7 +311,10 @@ export class TracingSpikeScene extends Phaser.Scene {
       this.log.info('spike.trace.stroke_done', { ...done, latency: meter.summary() ?? null });
     });
     const end = this.follow.path.points.at(-1);
-    if (end) this.sparkle(end);
+    if (end) {
+      const colors = { fill: pal.highlight, outline: pal.outline };
+      sparkle(this, place(end, this.box), this.box.size, colors);
+    }
     if (this.strokeIndex + 1 < this.item.glyph.strokes.length) {
       this.startStroke(this.strokeIndex + 1);
       return;
@@ -340,13 +336,7 @@ export class TracingSpikeScene extends Phaser.Scene {
   }
 
   private buildShapes(): StrokeShape[] {
-    return this.item.glyph.strokes.map((line) => {
-      const { points } = line;
-      const caps = points.flatMap((_, i) =>
-        i === 0 || i === points.length - 1 || isCorner(points, i) ? [i] : [],
-      );
-      return { line, vecs: points.map((p) => this.vec(p)), caps };
-    });
+    return this.item.glyph.strokes.map((line) => strokeShape(line, this.box));
   }
 
   private drawGuide(): void {
@@ -354,10 +344,10 @@ export class TracingSpikeScene extends Phaser.Scene {
     g.clear();
     const current = this.shapes[this.strokeIndex];
     if (current && this.settings.showCorridor) {
-      this.tube(g, current.vecs, current.caps, this.settings.corridor, CORRIDOR_COLOR);
+      drawStroke(g, current, this.box, this.settings.corridor, CORRIDOR_COLOR);
     }
     this.shapes.forEach((shape, i) => {
-      this.tube(g, shape.vecs, shape.caps, INK_RADIUS, this.guideColor(i));
+      drawStroke(g, shape, this.box, INK_RADIUS, this.guideColor(i));
     });
   }
 
@@ -372,13 +362,9 @@ export class TracingSpikeScene extends Phaser.Scene {
     const shape = this.shapes[this.strokeIndex];
     const progress = this.follow.progress;
     if (shape && progress > 0) {
-      // The cached points up to the segment the ball is on, then the ball's own point.
-      const i = segmentAt(shape.line, progress);
-      const vecs = [...shape.vecs.slice(0, i + 1), this.vec(pointAt(shape.line, progress))];
-      const caps = [...shape.caps.filter((c) => c <= i), vecs.length - 1];
-      this.tube(this.ink, vecs, caps, INK_RADIUS, pal.button);
+      drawStroke(this.ink, partOf(shape, progress, this.box), this.box, INK_RADIUS, pal.button);
     }
-    const ball = this.toScreen(this.follow.ball);
+    const ball = place(this.follow.ball, this.box);
     this.ball
       .setPosition(ball.x, ball.y)
       .setRadius(BALL_RADIUS * this.box.size)
@@ -387,47 +373,7 @@ export class TracingSpikeScene extends Phaser.Scene {
     this.trailLayer.clear();
     if (this.settings.showTrail && this.trail.length > 1) {
       this.trailLayer.lineStyle(4, pal.outline);
-      this.trailLayer.strokePoints(this.trail.map((p) => this.vec(p)));
-    }
-  }
-
-  /** A thick opaque line with round caps at `caps`; `radius` in glyph heights. */
-  private tube(
-    g: Phaser.GameObjects.Graphics,
-    vecs: readonly Phaser.Math.Vector2[],
-    caps: readonly number[],
-    radius: number,
-    color: number,
-  ): void {
-    if (vecs.length < 2) return;
-    const r = radius * this.box.size;
-    g.lineStyle(2 * r, color);
-    g.strokePoints([...vecs]);
-    g.fillStyle(color);
-    for (const i of caps) {
-      const v = vecs[i];
-      if (v) g.fillCircle(v.x, v.y, r);
-    }
-  }
-
-  private sparkle(at: Point): void {
-    const origin = this.toScreen(at);
-    const spread = 0.12 * this.box.size;
-    for (let i = 0; i < 8; i++) {
-      const angle = (i / 8) * Math.PI * 2;
-      const star = this.add.circle(origin.x, origin.y, 0.015 * this.box.size, pal.highlight);
-      star.setStrokeStyle(3, pal.outline);
-      this.tweens.add({
-        targets: star,
-        x: origin.x + Math.cos(angle) * spread,
-        y: origin.y + Math.sin(angle) * spread,
-        alpha: 0,
-        duration: 500,
-        ease: 'Quad.easeOut',
-        onComplete: () => {
-          star.destroy();
-        },
-      });
+      this.trailLayer.strokePoints(this.trail.map((p) => place(p, this.box)));
     }
   }
 
@@ -447,32 +393,10 @@ export class TracingSpikeScene extends Phaser.Scene {
     const y = this.scale.transformY(e.pageY);
     return { x: (x - this.box.x) / this.box.size, y: (y - this.box.y) / this.box.size };
   }
-
-  private toScreen(p: Point): Point {
-    return { x: this.box.x + p.x * this.box.size, y: this.box.y + p.y * this.box.size };
-  }
-
-  private vec(p: Point): Phaser.Math.Vector2 {
-    const s = this.toScreen(p);
-    return new Phaser.Math.Vector2(s.x, s.y);
-  }
 }
 
 function firstItem(): SpikeItem {
   const item = SPIKE_ITEMS[0];
   if (!item) throw new Error('the tracing spike has no items');
   return item;
-}
-
-function isCorner(points: readonly Point[], i: number): boolean {
-  const a = points[i - 1];
-  const b = points[i];
-  const c = points[i + 1];
-  if (!a || !b || !c) return false;
-  const ux = b.x - a.x;
-  const uy = b.y - a.y;
-  const vx = c.x - b.x;
-  const vy = c.y - b.y;
-  const cos = (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy));
-  return cos < CORNER_COS;
 }

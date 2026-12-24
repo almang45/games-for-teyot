@@ -17,7 +17,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
-    const { logger, audio, voice } = servicesOf(this);
+    const { logger, audio, voice, progress } = servicesOf(this);
     const log = logger.forScene(BootScene.KEY);
     this.cameras.main.setBackgroundColor(pal.sky);
 
@@ -76,6 +76,15 @@ export class BootScene extends Phaser.Scene {
       started = true;
       pulse.stop();
       const tapAt = performance.now();
+      // The scheduler counts sessions, so each Mulai starts one. The house reads it afterwards.
+      progress
+        .startSession()
+        .then((session) => {
+          log.info('session.started', { session });
+        })
+        .catch((err: unknown) => {
+          log.error('session.start_failed', err);
+        });
       unlockAudio(audio)
         .then(({ attempts }) => {
           log.info('boot.audio_unlocked', {

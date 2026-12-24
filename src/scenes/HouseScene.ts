@@ -40,6 +40,9 @@ const TILT_MS = 220;
 const POINT_SCALE = 1.25;
 const POINT_MS = 180;
 
+/** TraceScene.KEY, spelled out: importing it would make the two scenes import each other. */
+const TRACE_KEY = 'Trace';
+
 const ROOM_ZOOM = placeholderMotion['house.room-zoom'];
 /** The grid an E2E tap point is searched on, per room, when its stand is off screen or covered. */
 const TAP_SEARCH_GRID = 12;
@@ -93,12 +96,15 @@ export class HouseScene extends Phaser.Scene {
   private shownRoom: RoomId | undefined;
   /** Set while Bubu hops to a room to show her, so he points once he gets there. */
   private pointingAt: RoomId | undefined;
+  /** The room the camera has settled on, until its activity opens. */
+  private opening: HouseRoom | undefined;
 
   constructor() {
     super(HouseScene.KEY);
   }
 
-  create(): void {
+  /** `room` is where she comes back from an activity; a fresh launch starts at the layout's own. */
+  create(data: { readonly room?: RoomId } = {}): void {
     const services = servicesOf(this);
     this.log = services.logger.forScene(HouseScene.KEY);
     this.voice = services.voice;
@@ -115,12 +121,14 @@ export class HouseScene extends Phaser.Scene {
     this.wanting = [];
     this.shownRoom = undefined;
     this.pointingAt = undefined;
+    this.opening = undefined;
     this.cameras.main.setBackgroundColor(pal.sky);
     const house = buildPlaceholderHouse();
     this.layout = house.layout;
     this.graph = buildNavGraph(this.layout);
-    this.walker = new NavWalker(this.graph, this.layout.start, WALK_SPEED);
-    this.companions = new Companions(this.roomById(this.layout.start).parking, {
+    const start = data.room ?? this.layout.start;
+    this.walker = new NavWalker(this.graph, start, WALK_SPEED);
+    this.companions = new Companions(this.roomById(start).parking, {
       theiaSpeed: WALK_SPEED,
       lead: BUBU_LEAD,
       gap: OCICA_GAP,
@@ -172,7 +180,7 @@ export class HouseScene extends Phaser.Scene {
 
     this.phone = this.onPhone();
     this.camera.resize({ width: this.scale.width, height: this.scale.height });
-    if (this.phone) this.camera.frameNow(this.roomById(this.layout.start));
+    if (this.phone) this.camera.frameNow(this.roomById(start));
     this.fit();
     this.logLayout();
     // Refit on every RESIZE so the frame never lags the window; a window drag or rotation fires
@@ -192,7 +200,7 @@ export class HouseScene extends Phaser.Scene {
     });
 
     markActiveScene(HouseScene.KEY);
-    this.log.info('scene.ready', { rooms: this.layout.rooms.length, start: this.layout.start });
+    this.log.info('scene.ready', { rooms: this.layout.rooms.length, start });
     void this.loadVisits();
   }
 
@@ -226,8 +234,10 @@ export class HouseScene extends Phaser.Scene {
     if (this.wasGliding && !this.camera.gliding) this.logPanned();
     this.wasGliding = this.camera.gliding;
     if (settled) {
-      if (settled.on === 'room') this.log.info('house.room_focused', { room: settled.room });
-      else if (settled.on === 'framed') this.log.info('house.framed', { room: settled.room });
+      if (settled.on === 'room') {
+        this.log.info('house.room_focused', { room: settled.room });
+        this.opening = this.roomById(settled.room);
+      } else if (settled.on === 'framed') this.log.info('house.framed', { room: settled.room });
       else this.log.info('house.overview');
       this.logLayout();
     }
@@ -247,7 +257,6 @@ export class HouseScene extends Phaser.Scene {
         kind: 'instruction',
         room: arrival.room,
       });
-      // The room's activity starts once the zoom has settled (house.room_focused).
       this.camera.focusOn(this.roomById(arrival.room), ROOM_ZOOM.duration, this.zoomEase);
     }
     if (
@@ -264,6 +273,17 @@ export class HouseScene extends Phaser.Scene {
       this.spacingAt = undefined;
     }
     this.logParked();
+    this.openActivity();
+  }
+
+  /** The room's activity takes over once the zoom has settled and the companions are by her. */
+  private openActivity(): void {
+    if (!this.opening || this.parkingIn) return;
+    const { activities, id } = this.opening;
+    this.opening = undefined;
+    if (!activities.includes('tracing')) return;
+    this.log.info('house.activity_start', { room: id, activity: 'tracing' });
+    this.scene.start(TRACE_KEY);
   }
 
   /** Bubu shows her a room after a while without a touch (PRD US-HOUSE-02), and points on arrival. */
@@ -480,9 +500,10 @@ export class HouseScene extends Phaser.Scene {
     }
     if (zoomed) {
       // Leaving zooms back out (PRD US-HOUSE-01): to the whole house, or on a phone to her room
-      // with every storey back. Until the activity scenes and their way home exist, any tap off
+      // with every storey back. In a room without an activity yet, any tap off
       // her room is how she leaves.
       this.log.info('house.zoom_out', { room: zoomed });
+      this.opening = undefined;
       if (!this.phone) this.camera.zoomOut(ROOM_ZOOM.duration, this.zoomEase);
       else if (!room) this.camera.frame(this.roomById(zoomed), ROOM_ZOOM.duration, this.zoomEase);
     }

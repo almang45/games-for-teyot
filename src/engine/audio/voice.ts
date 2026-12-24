@@ -75,6 +75,7 @@ export class VoiceQueue {
   #current: VoiceClip | undefined;
   #lastInstruction: VoiceRequest | undefined;
   #nextPraise: Speaker = 'mama';
+  readonly #idleWaiters: (() => void)[] = [];
   /** Missing recordings already logged, so a repeated key warns once. */
   readonly #missing = new Set<string>();
 
@@ -122,9 +123,23 @@ export class VoiceQueue {
     return clip;
   }
 
-  /** Says the last instruction again: Theia tapping the portrait (PRD US-VOICE-02). */
+  /**
+   * Says the last instruction again: Theia tapping the portrait (PRD US-VOICE-02). Nothing is added
+   * while it is still being said or waiting, so tapping away doesn't queue it ten times.
+   */
   replay(): VoiceClip | undefined {
-    return this.#lastInstruction === undefined ? undefined : this.say(this.#lastInstruction);
+    const last = this.#lastInstruction;
+    if (last === undefined) return undefined;
+    if ([this.#current, ...this.#pending].some((c) => c?.key === last.key)) return undefined;
+    return this.say(last);
+  }
+
+  /** Settles once nothing is being said and nothing waits, so a demo never talks over a hint. */
+  whenIdle(): Promise<void> {
+    if (!this.#current) return Promise.resolve();
+    return new Promise((resolve) => {
+      this.#idleWaiters.push(resolve);
+    });
   }
 
   /** Silence: drops everything waiting and cuts the clip playing now. */
@@ -189,6 +204,9 @@ export class VoiceQueue {
           });
         }
         this.#next();
+        // Not when a listener or the next clip has started speaking again.
+        if (this.current === undefined)
+          for (const resolve of this.#idleWaiters.splice(0)) resolve();
       });
   }
 

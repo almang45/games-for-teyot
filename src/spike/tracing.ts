@@ -3,6 +3,7 @@ import vertical from '../content/glyphs/stroke.vertical.json';
 import one from '../content/glyphs/digit.1.json';
 import { FOLLOW_DEFAULTS, type FollowParams } from '../engine/tracing/follow';
 import { loadGlyph, type Glyph } from '../engine/tracing/glyph';
+import { PALM_PX } from '../engine/tracing/pointerGate';
 
 /** PRD US-TRACE-00: what Papa can tune live on the tablet. */
 export interface SpikeSettings extends FollowParams {
@@ -15,7 +16,7 @@ export interface SpikeSettings extends FollowParams {
 
 export const SPIKE_DEFAULTS: SpikeSettings = {
   ...FOLLOW_DEFAULTS,
-  palmPx: 90,
+  palmPx: PALM_PX,
   showCorridor: true,
   showTrail: false,
 };
