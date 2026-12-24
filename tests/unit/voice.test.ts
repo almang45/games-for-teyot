@@ -243,3 +243,39 @@ describe('VoiceQueue (US-VOICE-01: narrator, praise, fallbacks)', () => {
     expect(keys()).toEqual(['instr.tracing.follow', 'praise.01', 'instr.tracing.follow']);
   });
 });
+
+describe('VoiceQueue replay and whenIdle (US-VOICE-02, US-TRACE-03)', () => {
+  it('adds nothing while the instruction is still being said or waiting', async () => {
+    const { voice, player, keys } = setup();
+    voice.say({ key: 'greet', kind: 'instruction' });
+    voice.say({ key: 'follow', kind: 'instruction' });
+    expect(voice.replay()).toBeUndefined();
+    await player.end();
+    expect(voice.replay()).toBeUndefined();
+    await player.end();
+    expect(voice.replay()?.key).toBe('follow');
+    expect(voice.replay()).toBeUndefined();
+    expect(keys()).toEqual(['greet', 'follow', 'follow']);
+  });
+
+  it('settles once the last waiting clip has ended', async () => {
+    const { voice, player } = setup();
+    await voice.whenIdle();
+    voice.say({ key: 'a', kind: 'instruction' });
+    voice.say({ key: 'b', kind: 'instruction' });
+    const idle = vi.fn();
+    void voice.whenIdle().then(idle);
+    await player.end();
+    expect(idle).not.toHaveBeenCalled();
+    await player.end();
+    expect(idle).toHaveBeenCalledOnce();
+  });
+
+  it('settles when everything is stopped', async () => {
+    const { voice } = setup();
+    voice.say({ key: 'a', kind: 'instruction' });
+    const idle = voice.whenIdle();
+    voice.stopAll();
+    await expect(idle).resolves.toBeUndefined();
+  });
+});

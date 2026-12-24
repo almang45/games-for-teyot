@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { placeholderPalette } from '../placeholder/palette';
 import { BootScene } from '../scenes/BootScene';
 import { HouseScene } from '../scenes/HouseScene';
+import { TraceScene } from '../scenes/TraceScene';
 import { provideServices, type GameServices } from './services';
 
 /** Design frame (PRD NFR-COMPAT-01): 16:10, matching the Tab S10+ and both laptops. */
@@ -9,7 +10,7 @@ export const DESIGN_WIDTH = 1920;
 export const DESIGN_HEIGHT = 1200;
 
 /** The game flow; the tracing spike (US-TRACE-00) passes its own scene instead. */
-const GAME_SCENES: Phaser.Types.Scenes.SceneType[] = [BootScene, HouseScene];
+const GAME_SCENES: Phaser.Types.Scenes.SceneType[] = [BootScene, HouseScene, TraceScene];
 
 export function createGame(
   parent: HTMLElement,

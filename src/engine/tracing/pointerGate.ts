@@ -1,3 +1,6 @@
+/** A touch wider or taller than this (CSS px) is a palm. */
+export const PALM_PX = 90;
+
 /** What the gate needs from a PointerEvent (ARCHITECTURE.md §4.2, PRD US-TRACE-05). */
 export interface PointerContact {
   readonly id: number;

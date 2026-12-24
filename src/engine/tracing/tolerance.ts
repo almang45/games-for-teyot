@@ -71,6 +71,27 @@ export class AdaptiveTolerance {
   }
 }
 
+/** One stored Score mode stroke: the corridor it was judged with, and how it went. */
+export interface JudgedStroke {
+  readonly corridor: number;
+  readonly passed: boolean;
+}
+
+/**
+ * The tolerance to carry on with, rebuilt from a level's stored strokes, oldest first. The window
+ * starts over with each change, so the newest run at one width is the whole window; its last
+ * stroke is replayed because it may have been the one that moves the corridor.
+ */
+export function toleranceFrom(strokes: readonly JudgedStroke[]): AdaptiveTolerance {
+  const last = strokes.at(-1);
+  if (!last) return new AdaptiveTolerance();
+  const changed = strokes.findLastIndex((s) => s.corridor !== last.corridor);
+  const run = strokes.slice(changed + 1).map((s) => s.passed);
+  const tolerance = new AdaptiveTolerance({ corridor: last.corridor, results: run.slice(0, -1) });
+  tolerance.record(last.passed);
+  return tolerance;
+}
+
 /** A parent's setting replaces the adaptive value (US-TRACE-06), inside the same range. */
 export function effectiveCorridor(adaptive: number, parentOverride: number | undefined): number {
   if (parentOverride === undefined) return adaptive;
