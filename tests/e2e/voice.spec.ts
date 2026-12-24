@@ -50,3 +50,38 @@ test('US-VOICE-01 Mama greets after Mulai, and the room greets Theia when she ar
   ]);
   expect(log.filter((e) => e.level === 'error' || e.event === 'voice.clip_missing')).toEqual([]);
 });
+
+test('US-VOICE-01 the voice comes back after the browser suspends the audio', async ({
+  page,
+  hasTouch,
+}) => {
+  test.slow();
+  await page.addInitScript(() => {
+    const Native = window.AudioContext;
+    window.AudioContext = class extends Native {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        window.addEventListener('test:suspend-audio', () => void this.suspend());
+      }
+    };
+  });
+  const log = collectLog(page);
+  await page.goto(GAME_URL);
+  await expectScene(page, 'Boot');
+  await pressStart(page, hasTouch);
+  await expectScene(page, 'House');
+
+  await page.evaluate(() => window.dispatchEvent(new Event('test:suspend-audio')));
+  await expect
+    .poll(() => log.find((e) => e.event === 'audio.resumed')?.data.audioState)
+    .toBe('running');
+
+  await tapRoom(page, hasTouch, log, 'dapur');
+  await expect
+    .poll(
+      () =>
+        log.find((e) => e.event === 'voice.end' && e.data.key === 'room.dapur.enter')?.data.outcome,
+      { timeout: ARRIVAL_TIMEOUT },
+    )
+    .toBe('played');
+});
