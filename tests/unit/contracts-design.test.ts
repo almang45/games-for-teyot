@@ -185,6 +185,7 @@ describe('tokens', () => {
       'color.palette',
       'color.swatches',
     ]);
+    expect(result.error?.issues[0]?.message).toBe('at most 24 palette colours');
     // The old ten no longer fit the phone.
     const ten = tokensFixture();
     ten.color.swatches.push(

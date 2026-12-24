@@ -25,7 +25,7 @@ export const tokens = z.strictObject({
   color: z.strictObject({
     /** The art palette, shared with `assets/` (ASSETS.md §2). */
     palette: z.record(kebabId, hexColor).refine((p) => Object.keys(p).length <= 24, {
-      message: 'at most 24 palette colours',
+      error: 'at most 24 palette colours',
     }),
     /** The coloring swatches, in the order they appear in the palette bar. */
     swatches: z.array(swatch).length(SWATCH_COUNT),
