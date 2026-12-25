@@ -16,12 +16,15 @@ import { buildNavGraph, roomRoute, samePoint, type NavGraph } from '../engine/na
 import { roomAt } from '../engine/nav/hit';
 import { IdleNudge, nextNudgeRoom } from '../engine/nav/nudge';
 import { NavWalker } from '../engine/nav/walker';
+import { lightAt } from '../game/daylight';
+import type { PlaySession } from '../game/playSession';
 import { markActiveScene, servicesOf } from '../game/services';
 import { roomsToVisit } from '../game/visits';
 import type { Logger } from '../log';
 import { buildPlaceholderHouse, type PlaceholderHouse } from '../placeholder/house';
 import { placeholderMotion } from '../placeholder/motion';
 import { placeholderPalette as pal } from '../placeholder/palette';
+import { BedtimeScene } from './BedtimeScene';
 import { bubuView, ocicaView, theiaView, type ActorView } from './house/actors';
 
 /** Theia's walking speed in layout px per second: a room's width in about a second. */
@@ -61,6 +64,9 @@ export class HouseScene extends Phaser.Scene {
 
   private log!: Logger;
   private voice!: VoiceQueue;
+  private session!: PlaySession;
+  /** The light of the day over the whole house (PRD US-HOUSE-04). */
+  private light!: Phaser.GameObjects.Rectangle;
   private layout!: HouseLayout;
   private graph!: NavGraph;
   private walker!: NavWalker;
@@ -108,6 +114,7 @@ export class HouseScene extends Phaser.Scene {
     const services = servicesOf(this);
     this.log = services.logger.forScene(HouseScene.KEY);
     this.voice = services.voice;
+    this.session = services.session;
     // Phaser reuses the scene instance on restart, so per-run state starts over here.
     this.floors = new Map();
     this.hovered = undefined;
@@ -150,6 +157,8 @@ export class HouseScene extends Phaser.Scene {
     this.actors = this.add.container(0, 0, [this.theia.root, this.bubu.root, this.ocica.root]);
     this.stage.add(this.actors);
     this.placeActors();
+    this.light = this.add.rectangle(0, 0, 1, 1).setOrigin(0);
+    this.updateLight();
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (p: Phaser.Input.Pointer) => {
       // Any touch, a drag or pinch included, means she is busy with the house: Bubu waits.
@@ -225,6 +234,12 @@ export class HouseScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
+    if (this.session.due) {
+      this.voice.stopAll();
+      this.scene.start(BedtimeScene.KEY);
+      return;
+    }
+    this.updateLight();
     const settled = this.camera.advance(delta);
     this.fit();
     // The stage moves under a resting mouse, and a fading storey stops catching it.
@@ -274,6 +289,11 @@ export class HouseScene extends Phaser.Scene {
     }
     this.logParked();
     this.openActivity();
+  }
+
+  private updateLight(): void {
+    const { color, strength } = lightAt(this.session.day);
+    this.light.setSize(this.scale.width, this.scale.height).setFillStyle(color, strength);
   }
 
   /** The room's activity takes over once the zoom has settled and the companions are by her. */
@@ -447,6 +467,8 @@ export class HouseScene extends Phaser.Scene {
       theiaRoom: this.walker.room,
       theia: toGame(this.walker.position),
       zoomedTo: this.camera.room ?? null,
+      // How dark it is drawn, so a test sees the day go by.
+      light: Math.round(this.light.fillAlpha * 100) / 100,
       // Read back from the layers, so a test sees the fade as drawn.
       storeys: this.storeys.map((layer) => Math.round(layer.alpha * 100) / 100),
       view: this.camera.shot.view.map(Math.round),

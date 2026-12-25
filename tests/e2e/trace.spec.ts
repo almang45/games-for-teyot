@@ -7,6 +7,7 @@ import {
   collectLog,
   expectScene,
   pressStart,
+  seedValues,
   tapRoom,
   type LoggedEvent,
 } from './helpers';
@@ -210,5 +211,32 @@ test('US-TRACE-03 the dotted step: a miss replays the demo, three fall back to t
     item: 'stroke.horizontal',
     box: { from: 1, to: 2 },
   });
+  expect(log.filter((e) => e.level === 'error')).toEqual([]);
+});
+
+test('US-SESSION-01 a round that runs a minute past the limit ends in bedtime', async ({
+  page,
+  hasTouch,
+}) => {
+  test.skip(!hasTouch, 'over a minute long, and the input makes no difference');
+  const log = collectLog(page);
+  await page.goto(GAME_URL);
+  await expectScene(page, 'Boot');
+  // Fifteen seconds left: time to reach the round, but not to finish it.
+  await seedValues(page, {
+    settings: { sessionMinutes: 5 },
+    play: { playedMs: 5 * 60_000 - 15_000, lastPlayedAt: Date.now() },
+  });
+  await page.reload();
+  await expectScene(page, 'Boot');
+  await openTracing(page, hasTouch, log);
+  await nth(log, 'session.due', 1);
+  // Time is up, and the round she is in goes on.
+  await page.waitForTimeout(3000);
+  await expectScene(page, 'Trace');
+  await expect
+    .poll(() => events(log, 'trace.leave')[0]?.data, { timeout: 90_000 })
+    .toEqual({ why: 'overtime' });
+  await expectScene(page, 'Bedtime');
   expect(log.filter((e) => e.level === 'error')).toEqual([]);
 });

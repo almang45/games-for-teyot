@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { placeholderPalette } from '../placeholder/palette';
+import { BedtimeScene } from '../scenes/BedtimeScene';
 import { BootScene } from '../scenes/BootScene';
 import { HouseScene } from '../scenes/HouseScene';
 import { TraceScene } from '../scenes/TraceScene';
@@ -10,7 +11,12 @@ export const DESIGN_WIDTH = 1920;
 export const DESIGN_HEIGHT = 1200;
 
 /** The game flow; the tracing spike (US-TRACE-00) passes its own scene instead. */
-const GAME_SCENES: Phaser.Types.Scenes.SceneType[] = [BootScene, HouseScene, TraceScene];
+const GAME_SCENES: Phaser.Types.Scenes.SceneType[] = [
+  BootScene,
+  HouseScene,
+  TraceScene,
+  BedtimeScene,
+];
 
 export function createGame(
   parent: HTMLElement,
@@ -39,6 +45,13 @@ export function createGame(
       // Before boot, so every scene's create() can rely on the services being present.
       preBoot: (game) => {
         provideServices(game, services);
+        let last = performance.now();
+        // Phaser stops stepping while the page is hidden, so only time on screen counts.
+        game.events.on(Phaser.Core.Events.STEP, () => {
+          const now = performance.now();
+          services.session.tick(now - last);
+          last = now;
+        });
       },
     },
   });

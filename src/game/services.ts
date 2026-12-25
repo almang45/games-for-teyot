@@ -2,12 +2,15 @@ import type * as Phaser from 'phaser';
 import type { VoiceQueue } from '../engine/audio/voice';
 import type { Logger } from '../log';
 import type { ProgressStore } from '../storage';
+import type { PlaySession } from './playSession';
 
 /** Cross-scene dependencies, injected through the game registry instead of module globals. */
 export interface GameServices {
   readonly logger: Logger;
   readonly audio: AudioContext;
   readonly progress: ProgressStore;
+  /** Her time today: every scene asks it whether to go on (US-SESSION-01). */
+  readonly session: PlaySession;
   /** The one voice channel: every spoken clip goes through it (US-VOICE-03). */
   readonly voice: VoiceQueue;
 }
@@ -33,6 +36,7 @@ function isGameServices(value: unknown): value is GameServices {
     'logger' in value &&
     'audio' in value &&
     'progress' in value &&
+    'session' in value &&
     'voice' in value
   );
 }

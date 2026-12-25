@@ -106,3 +106,27 @@ export async function tapRoom(
     await page.mouse.click(x, y);
   }
 }
+
+/** Writes to the app's `values` store: settings, the session counter, the session clock. */
+export const seedValues = (page: Page, values: Record<string, unknown>): Promise<void> =>
+  page.evaluate(
+    (entries) =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('rumah-cici-theia');
+        req.onerror = () => {
+          reject(req.error ?? new Error('open failed'));
+        };
+        req.onsuccess = () => {
+          const tx = req.result.transaction('values', 'readwrite');
+          for (const [key, value] of entries) tx.objectStore('values').put(value, key);
+          tx.oncomplete = () => {
+            req.result.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            reject(tx.error ?? new Error('seed failed'));
+          };
+        };
+      }),
+    Object.entries(values),
+  );
