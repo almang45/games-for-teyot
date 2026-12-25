@@ -86,6 +86,13 @@ export const settings = z.object({
 export type Settings = z.infer<typeof settings>;
 export const DEFAULT_SETTINGS: Settings = settings.parse({});
 
+/** The last session's clock (engine/session PlayState). It stays on the device: never exported. */
+export const playState = z.object({
+  playedMs: z.number().min(0),
+  lastPlayedAt: z.number().min(0),
+  endedAt: z.number().min(0).optional(),
+});
+
 /** ARCHITECTURE.md §12: what export writes and import reads. */
 export const progressExport = z
   .object({

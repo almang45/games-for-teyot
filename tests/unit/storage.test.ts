@@ -128,6 +128,20 @@ describe.each(stores)('%s (US-PARENT-04)', (_name, make) => {
     expect(await store.session()).toBe(2);
   });
 
+  it('keeps the session clock on the device, out of the export, until a reset (US-SESSION-02)', async () => {
+    const store = await make();
+    expect(await store.playState()).toBeUndefined();
+    const state = { playedMs: 1500.5, lastPlayedAt: 10, endedAt: 20 };
+    await store.savePlayState(state);
+    expect(await store.playState()).toEqual(state);
+    expect(JSON.stringify(await store.exportAll(NOW))).not.toContain('playedMs');
+    await expect(store.savePlayState({ ...state, playedMs: -1 })).rejects.toThrow(
+      CorruptRecordError,
+    );
+    await store.resetProgress();
+    expect(await store.playState()).toBeUndefined();
+  });
+
   it('exports everything, and an import replaces it all', async () => {
     const store = await make();
     await store.startSession();

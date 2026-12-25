@@ -3,7 +3,9 @@ import { strings } from '../content/strings';
 import { keepAudioRunning } from '../engine/audio/resume';
 import { unlockAudio } from '../engine/audio/unlock';
 import { markActiveScene, servicesOf } from '../game/services';
+import type { Logger } from '../log';
 import { placeholderFont, placeholderPalette as pal } from '../placeholder/palette';
+import { BedtimeScene } from './BedtimeScene';
 import { HouseScene } from './HouseScene';
 
 const BUTTON_RADIUS = 170;
@@ -12,12 +14,15 @@ const BUTTON_RADIUS = 170;
 export class BootScene extends Phaser.Scene {
   static readonly KEY = 'Boot';
 
+  /** Mulai can come back after bedtime; the audio watch from the first one still runs. */
+  private keepingAudio = false;
+
   constructor() {
     super(BootScene.KEY);
   }
 
   create(): void {
-    const { logger, audio, voice, progress } = servicesOf(this);
+    const { logger, audio, session } = servicesOf(this);
     const log = logger.forScene(BootScene.KEY);
     this.cameras.main.setBackgroundColor(pal.sky);
 
@@ -65,6 +70,9 @@ export class BootScene extends Phaser.Scene {
     });
 
     let started = false;
+    const loaded = session.load().then(() => {
+      if (!started && session.asleep) this.scene.start(BedtimeScene.KEY, { asleep: true });
+    });
     button.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => {
       button.setFillStyle(pal.buttonPressed);
     });
@@ -75,43 +83,53 @@ export class BootScene extends Phaser.Scene {
       if (started) return;
       started = true;
       pulse.stop();
-      const tapAt = performance.now();
-      // The scheduler counts sessions, so each Mulai starts one. The house reads it afterwards.
-      progress
-        .startSession()
-        .then((session) => {
-          log.info('session.started', { session });
-        })
-        .catch((err: unknown) => {
-          log.error('session.start_failed', err);
-        });
-      unlockAudio(audio)
-        .then(({ attempts }) => {
-          log.info('boot.audio_unlocked', {
-            latencyMs: Math.round(performance.now() - tapAt),
-            audioState: audio.state,
-            attempts,
-          });
-          // Its own catch, so a voice bug is never reported as a failed unlock.
-          try {
-            voice.say({ key: 'greet.welcome', kind: 'instruction' });
-          } catch (err) {
-            log.error('boot.greeting_failed', err);
-          }
-        })
-        .catch((err: unknown) => {
-          // Silent play beats a stuck start screen; the parent log shows why.
-          log.error('boot.audio_unlock_failed', err);
-        })
-        .finally(() => {
-          // Also after a failed unlock, so a later tap can still bring the sound back.
-          keepAudioRunning(audio, document, log);
-          this.scene.start(HouseScene.KEY);
-        });
+      void this.play(loaded, log);
     });
 
     markActiveScene(BootScene.KEY);
     // Before the tap this must not be 'running'; US-AUD-01's E2E test checks it.
     log.info('scene.ready', { audioState: audio.state });
+  }
+
+  /** The Mulai tap. The unlock comes first, before any await, while the tap still counts. */
+  private async play(loaded: Promise<void>, log: Logger): Promise<void> {
+    const { audio, voice, session } = servicesOf(this);
+    const tapAt = performance.now();
+    const unlocking = unlockAudio(audio).then(
+      ({ attempts }) => {
+        log.info('boot.audio_unlocked', {
+          latencyMs: Math.round(performance.now() - tapAt),
+          audioState: audio.state,
+          attempts,
+        });
+        return true;
+      },
+      (err: unknown) => {
+        // Silent play beats a stuck start screen; the parent log shows why.
+        log.error('boot.audio_unlock_failed', err);
+        return false;
+      },
+    );
+    await loaded;
+    // Tapped before the last session was read: everyone is still asleep.
+    const { asleep } = session;
+    const [unlocked] = await Promise.all([unlocking, asleep ? undefined : session.begin()]);
+    if (!this.keepingAudio) {
+      this.keepingAudio = true;
+      // Also after a failed unlock, so a later tap can still bring the sound back.
+      keepAudioRunning(audio, document, log);
+    }
+    if (asleep) {
+      this.scene.start(BedtimeScene.KEY, { asleep });
+      return;
+    }
+    if (unlocked) {
+      try {
+        voice.say({ key: 'greet.welcome', kind: 'instruction' });
+      } catch (err) {
+        log.error('boot.greeting_failed', err);
+      }
+    }
+    this.scene.start(HouseScene.KEY);
   }
 }

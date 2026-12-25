@@ -1,11 +1,13 @@
 import type { z } from 'zod';
 import type { ItemRecord } from '../engine/scheduler/leitner';
+import type { PlayState } from '../engine/session/session';
 import { ATTEMPTS_BY_ITEM, committed, request, STORES } from './db';
 import {
   ATTEMPTS_PER_ITEM,
   compactAttempt,
   DEFAULT_SETTINGS,
   itemProgress,
+  playState as playStateSchema,
   progressExport,
   SCHEMA_VERSION,
   settings as settingsSchema,
@@ -53,6 +55,9 @@ export interface ProgressStore {
   session(): Promise<number>;
   /** Starts the next session and returns its number. */
   startSession(): Promise<number>;
+  /** The last session's clock; undefined before the first. */
+  playState(): Promise<PlayState | undefined>;
+  savePlayState(state: PlayState): Promise<void>;
   /** Everything, for the parent's export (US-PARENT-04). */
   exportAll(now: Date): Promise<ProgressExport>;
   /** Replaces everything with an import, all or nothing. */
@@ -63,6 +68,7 @@ export interface ProgressStore {
 
 const SETTINGS_KEY = 'settings';
 const SESSION_KEY = 'session';
+const PLAY_KEY = 'play';
 
 const toProgress = (id: string, record: ItemRecord): ItemProgress =>
   checked(itemProgress, { id, ...record }, STORES.items, id);
@@ -198,6 +204,20 @@ export class IndexedDbProgressStore implements ProgressStore {
     return next;
   }
 
+  async playState(): Promise<PlayState | undefined> {
+    const stored = await this.value(PLAY_KEY);
+    return stored === undefined
+      ? undefined
+      : checked(playStateSchema, stored, STORES.values, PLAY_KEY);
+  }
+
+  async savePlayState(state: PlayState): Promise<void> {
+    const valid = checked(playStateSchema, state, STORES.values, PLAY_KEY);
+    const tx = this.db.transaction(STORES.values, 'readwrite');
+    tx.objectStore(STORES.values).put(valid, PLAY_KEY);
+    await committed(tx);
+  }
+
   async exportAll(now: Date): Promise<ProgressExport> {
     const tx = this.db.transaction([STORES.items, STORES.attempts, STORES.values], 'readonly');
     const [items, attempts, session, stored] = await Promise.all([
@@ -240,6 +260,7 @@ export class IndexedDbProgressStore implements ProgressStore {
     tx.objectStore(STORES.items).clear();
     tx.objectStore(STORES.attempts).clear();
     tx.objectStore(STORES.values).delete(SESSION_KEY);
+    tx.objectStore(STORES.values).delete(PLAY_KEY);
     await committed(tx);
   }
 
@@ -266,6 +287,7 @@ export class MemoryProgressStore implements ProgressStore {
   private log: StrokeAttempt[] = [];
   private current: Settings = DEFAULT_SETTINGS;
   private last = 0;
+  private play: PlayState | undefined;
 
   records(): Promise<Map<string, ItemRecord>> {
     return Promise.resolve(new Map([...this.items].map(([id, item]) => [id, toRecord(item)])));
@@ -315,6 +337,16 @@ export class MemoryProgressStore implements ProgressStore {
     return Promise.resolve(this.last);
   }
 
+  playState(): Promise<PlayState | undefined> {
+    return Promise.resolve(this.play);
+  }
+
+  savePlayState(state: PlayState): Promise<void> {
+    return this.run(() => {
+      this.play = checked(playStateSchema, state, STORES.values, PLAY_KEY);
+    });
+  }
+
   exportAll(now: Date): Promise<ProgressExport> {
     return this.run(() =>
       exportOf(now, this.last, this.current, [...this.items.values()], this.log),
@@ -328,6 +360,7 @@ export class MemoryProgressStore implements ProgressStore {
       this.log = trimAttempts(valid.attempts);
       this.current = valid.settings;
       this.last = valid.session;
+      this.play = undefined;
     });
   }
 
@@ -335,6 +368,7 @@ export class MemoryProgressStore implements ProgressStore {
     this.items = new Map();
     this.log = [];
     this.last = 0;
+    this.play = undefined;
     return Promise.resolve();
   }
 

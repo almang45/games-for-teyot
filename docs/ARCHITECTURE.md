@@ -381,8 +381,12 @@ opens it as it is. Records are read with non-strict schemas, so fields a newer b
 ignored (§8.4). A stroke attempt is stored compact: at most 128 points, coordinates rounded to
 3 decimals, times to the ms. Export is compact JSON; import refuses files over 16 MiB, well above
 the worst case. Import is all or nothing: a file is parsed and checked before one transaction
-replaces everything. Reset clears progress, attempts and the session counter, and keeps the
+replaces everything. Reset clears progress, attempts, the session counter and the session clock, and keeps the
 parent's settings.
+
+The session clock (`PlayState`, `src/engine/session/`) is stored every 5 s of play and never
+exported. It counts only time on screen. A session cut short goes on where it stopped if the app
+opens again within 30 minutes on the same day; after that, or on a new day, "Mulai" starts a new one.
 
 ```ts
 type ItemId = `${'upper' | 'lower' | 'num' | 'stroke' | 'syl' | 'word' | 'count'}.${string}`;
@@ -415,6 +419,12 @@ interface Settings {
   corridorOverride?: number;
   bedtimeCooldown: boolean;        // default true; off lets "Mulai" start again straight away
   digitsUnlocked: boolean;         // default false; a parent's manual T1 unlock
+}
+
+interface PlayState {              // the last session, on this device only (US-SESSION-01/02)
+  playedMs: number;
+  lastPlayedAt: number;            // epoch ms
+  endedAt?: number;                // when the bedtime ending began
 }
 
 interface ProgressExport {

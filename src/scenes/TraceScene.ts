@@ -21,6 +21,7 @@ import { serializeError, type Logger } from '../log';
 import { placeholderMotion } from '../placeholder/motion';
 import { mixColor, placeholderPalette as pal } from '../placeholder/palette';
 import { MemoryProgressStore, type StrokeAttempt } from '../storage';
+import { BedtimeScene } from './BedtimeScene';
 import { HouseScene } from './HouseScene';
 import { bubuView, ocicaView, type ActorView } from './house/actors';
 import { homeButton, progressDots, speakerButton } from './trace/hud';
@@ -99,6 +100,8 @@ export class TraceScene extends Phaser.Scene {
   /** What drew last: it decides the next item's mode (PRD US-LAPTOP-02). */
   private lastInput: InputKind = 'touch';
   private corridor = 0;
+  /** Set by the first way out, so two in one frame don't both count. */
+  private leaving = false;
   private praised = 0;
   private hinted = 0;
 
@@ -111,6 +114,7 @@ export class TraceScene extends Phaser.Scene {
     this.log = services.logger.forScene(TraceScene.KEY);
     this.voice = services.voice;
     this.run += 1;
+    this.leaving = false;
     this.gate = new PointerGate();
     this.drawing = undefined;
     this.lastInput = this.input.activePointer.wasTouch ? 'touch' : 'mouse';
@@ -177,9 +181,15 @@ export class TraceScene extends Phaser.Scene {
     });
   }
 
+  override update(): void {
+    // PRD US-SESSION-01: a round may run a minute past the limit, no longer.
+    if (servicesOf(this).session.over) this.leave('overtime');
+  }
+
   /** Rounds until her time here is up, then home. */
   private async play(dotsFor: (count: number) => (done: number) => void): Promise<void> {
     const startedAt = this.time.now;
+    const { session } = servicesOf(this);
     let fill: ((done: number) => void) | undefined;
     do {
       const round = await this.still(this.loadRound());
@@ -194,7 +204,7 @@ export class TraceScene extends Phaser.Scene {
       }
       this.log.info('trace.round_done', { items: round.items.length });
       await this.celebrate();
-    } while (this.time.now - startedAt < ACTIVITY_MS);
+    } while (!session.due && this.time.now - startedAt < ACTIVITY_MS);
     this.leave('done');
   }
 
@@ -462,10 +472,13 @@ export class TraceScene extends Phaser.Scene {
     await this.still(this.pause(CELEBRATE_MS));
   }
 
-  private leave(why: 'home' | 'done' | 'failed'): void {
+  private leave(why: 'home' | 'done' | 'failed' | 'overtime'): void {
+    if (this.leaving) return;
+    this.leaving = true;
     this.log.info('trace.leave', { why });
     this.voice.stopAll();
-    this.scene.start(HouseScene.KEY, { room: 'kamar-tidur' });
+    if (servicesOf(this).session.due) this.scene.start(BedtimeScene.KEY);
+    else this.scene.start(HouseScene.KEY, { room: 'kamar-tidur' });
   }
 
   private say(key: string): void {

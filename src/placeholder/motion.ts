@@ -6,6 +6,7 @@ import type { MotionEntry, REQUIRED_MOMENTS } from '../../contracts/motion.ts';
  */
 export const placeholderMotion = {
   'house.room-zoom': { kind: 'transition', duration: 600, easing: 'Sine.easeInOut' },
+  bedtime: { kind: 'sequence', duration: 2600, easing: 'Sine.easeInOut' },
   'trace.snap': { kind: 'feedback', duration: 240, easing: 'Cubic.easeOut' },
   'trace.miss-fade': { kind: 'feedback', duration: 380, easing: 'Sine.easeOut' },
 } as const satisfies Partial<Record<keyof typeof REQUIRED_MOMENTS, MotionEntry>>;
